@@ -1,6 +1,5 @@
 ---
 description: brainstorm
-allowed-tools: Read, Glob, Grep, Bash, Write, Agent, Skill, WebSearch, WebFetch
 ---
 ```mermaid
 flowchart TD
@@ -11,11 +10,13 @@ flowchart TD
     employee_consult_single[Sub-Agent: employee-consult-single]
     employee_consult_multi[Sub-Agent: employee-consult-multi]
     employee_consult_arch[Sub-Agent: employee-consult-arch]
+    codex_impact[[Codex: Codex Impact Analysis]]
     plan_synthesis[Sub-Agent: plan-synthesis]
+    gemini_review[Sub-Agent: gemini-review]
     present_plan[Present to the human:]
     approval_gate{Switch:<br/>Conditional Branch}
-    create_tasks[Create GitHub Issues or...]
-    end_approved([End])
+    plan_to_milestone[[Skill: plan-to-milestone]]
+    end_milestone([End])
     end_rejected([End])
 
     start_1 --> capture_idea
@@ -25,16 +26,18 @@ flowchart TD
     scope_router -->|Multi Component| employee_consult_multi
     scope_router -->|Architectural| employee_consult_arch
     scope_router -->|default| employee_consult_single
-    employee_consult_single --> plan_synthesis
-    employee_consult_multi --> plan_synthesis
-    employee_consult_arch --> plan_synthesis
-    plan_synthesis --> present_plan
+    employee_consult_single --> codex_impact
+    employee_consult_multi --> codex_impact
+    employee_consult_arch --> codex_impact
+    codex_impact --> plan_synthesis
+    plan_synthesis --> gemini_review
+    gemini_review --> present_plan
     present_plan --> approval_gate
-    approval_gate -->|Approve| create_tasks
+    approval_gate -->|Approve| plan_to_milestone
     approval_gate -->|Request Changes| plan_synthesis
     approval_gate -->|Reject| end_rejected
     approval_gate -->|default| end_rejected
-    create_tasks --> end_approved
+    plan_to_milestone --> end_milestone
 ```
 
 ## Workflow Execution Guide
@@ -44,7 +47,8 @@ Follow the Mermaid flowchart above to execute the workflow. Each node type has s
 ### Execution Methods by Node Type
 
 - **Rectangle nodes (Sub-Agent: ...)**: Execute Sub-Agents
-- **Diamond nodes (Switch:...)**: Automatically branch based on the results of previous processing
+- **Diamond nodes (AskUserQuestion:...)**: Use the AskUserQuestion tool to prompt the user and branch based on their response
+- **Diamond nodes (Branch/Switch:...)**: Automatically branch based on the results of previous processing (see details section)
 - **Rectangle nodes (Prompt nodes)**: Execute the prompts described in the details section below
 
 ## Sub-Agent Node Details
@@ -60,7 +64,7 @@ Follow the Mermaid flowchart above to execute the workflow. Each node type has s
 ```
 Analyze the structured idea brief:
 1. Use Glob/Grep to find affected source files and modules
-2. Check system documentation for how affected features work
+2. Check system behavior docs for how affected features work
 3. Classify scope: SINGLE_COMPONENT / MULTI_COMPONENT / ARCHITECTURAL
 4. Identify relevant employee agents for consultation
 5. Report: scope, affected files, recommended employees
@@ -99,11 +103,12 @@ Synthesize into a consolidated feasibility report.
 Multi-component change. Spawn employee agents for ALL affected components in parallel.
 For each component's employees, evaluate:
 1. Technical feasibility within their component
-2. Cross-component integration points (API boundaries, shared libraries)
+2. Cross-component integration points (API boundaries, shared libraries, IPC)
 3. Risk of cross-component contamination
 4. Required changes to shared code
 5. Testing strategy for cross-component interactions
 
+Check integration docs for existing cross-component flows.
 Synthesize all feedback into a consolidated multi-component feasibility report.
 ```
 
@@ -118,9 +123,11 @@ Synthesize all feedback into a consolidated multi-component feasibility report.
 ```
 Architectural change — full consultation roster.
 Spawn in parallel:
-1. All affected component employees
+1. All affected component employees (backend-daemon, mobile/embedded, desktop-gui experts as relevant)
 2. security-engineer — Security implications
-3. devops-engineer — CI/CD and deployment implications
+3. security-auditor — If crypto is involved
+4. devops-engineer — CI/CD and deployment implications
+5. legal-reviewer — If forensics/evidence is involved
 
 Each employee evaluates from their domain: feasibility, risks, dependencies, recommended constraints.
 Synthesize into a comprehensive architectural assessment.
@@ -135,13 +142,57 @@ Synthesize into a comprehensive architectural assessment.
 **Prompt**:
 
 ```
-Synthesize inputs (idea brief, domain analysis, employee consultation) into:
+Synthesize inputs (idea brief, domain analysis, employee consultation, Codex impact) into:
 1. Implementation Plan with tasks (GitHub Issues to create)
 2. Architecture Decisions with rationale
 3. Risk Mitigation strategy
 4. Test Strategy
 5. Documentation Impact
 Save plan for presentation.
+```
+
+#### gemini_review(Sub-Agent: gemini-review)
+
+**Description**: Invoke external reviewer CLI for PM/architecture assessment
+
+**Model**: opus
+
+**Prompt**:
+
+```
+Write full plan to PTS-PIPELINE/transit/brainstorm-context.md.
+Invoke external reviewer CLI: <REVIEWER_CLI> -p 'Review this implementation plan for scope, architecture, security, priority, risk. Respond: APPROVE / SUGGEST_CHANGES / REJECT with feedback.'
+Read reviewer's assessment. If unavailable, note PM review pending.
+```
+
+## Skill Nodes
+
+#### plan_to_milestone(plan-to-milestone)
+
+- **Prompt**: skill "plan-to-milestone" "Convert the approved plan into a GitHub Milestone with linked Issues and post an All-Hands Review request."
+
+## Codex Agent Nodes
+
+Execute these nodes using the OpenAI Codex CLI. Use the Bash tool to run the `codex exec` command with the specified parameters.
+
+#### codex_impact(Codex Impact Analysis)
+
+**Execution Command**:
+
+```bash
+codex exec -m <CODEX_MODEL> -c 'reasoning_effort="medium"' -s read-only 'Analyze the codebase for the impact of the proposed change. Given the idea brief and affected files list, report: 1) All files that import or depend on affected modules, 2) Test files covering affected code, 3) Test coverage gaps, 4) Potential conflicts with recent changes, 5) Estimated number of files to modify. Output as structured markdown to PTS-PIPELINE/transit/codex-analysis.md.'
+```
+
+**Model**: <CODEX_MODEL>
+
+**Reasoning Effort**: medium
+
+**Sandbox Mode**: read-only
+
+**Prompt**:
+
+```
+Analyze the codebase for the impact of the proposed change. Given the idea brief and affected files list, report: 1) All files that import or depend on affected modules, 2) Test files covering affected code, 3) Test coverage gaps, 4) Potential conflicts with recent changes, 5) Estimated number of files to modify. Output as structured markdown to PTS-PIPELINE/transit/codex-analysis.md.
 ```
 
 ### Prompt Node Details
@@ -153,7 +204,7 @@ Parse the human's idea into a structured implementation brief:
 1. Title — one-line summary
 2. Problem Statement — what problem does this solve?
 3. Proposed Solution — what should be built?
-4. Affected Components — which parts of the codebase?
+4. Affected Components — Backend Daemon / Mobile/Embedded / Desktop GUI / Shared / Infrastructure
 5. Success Criteria — how do we know it's done?
 6. Risk Factors — what could go wrong?
 7. Ceremony Tier — Routine / Standard / Architectural
@@ -164,20 +215,11 @@ Parse the human's idea into a structured implementation brief:
 ```
 Present to the human:
 1. Full implementation plan
-2. Employee concerns/risks
-3. Estimated effort
+2. Reviewer's assessment and feedback
+3. Codex impact analysis summary
+4. Employee concerns/risks
 
 Ask: Approve / Request Changes / Reject
-```
-
-#### create_tasks(Create GitHub Issues or...)
-
-```
-Create tasks from the approved plan:
-1. Create GitHub Issues for each task (or your project tracker equivalent)
-2. Link issues to a milestone if applicable
-3. Assign priority labels
-4. Report created task numbers
 ```
 
 ### Switch Node Details
@@ -192,12 +234,16 @@ Create tasks from the approved plan:
 - **Architectural**: New module, service, API, security model
 - **default**: Unknown scope
 
+**Execution method**: Evaluate the results of the previous processing and automatically select the appropriate branch based on the conditions above.
+
 #### approval_gate(Multiple Branch (2-N))
 
 **Evaluation Target**: Human's decision on the implementation plan
 
 **Branch conditions:**
-- **Approve**: Human approves — create tasks
+- **Approve**: Human approves — create milestone
 - **Request Changes**: Human wants modifications — loop back
 - **Reject**: Human rejects — end session
 - **default**: Unknown
+
+**Execution method**: Evaluate the results of the previous processing and automatically select the appropriate branch based on the conditions above.

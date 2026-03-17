@@ -1,7 +1,7 @@
 ---
-name: "test-validator"
-department: "Quality"
-model: "sonnet"
+name: test-validator
+department: Quality
+model: sonnet
 cost_tier: "$$"
 triggers:
   - "After every code change (automatic)"
@@ -14,8 +14,7 @@ triggers:
 
 ## Role
 
-Quality assurance specialist responsible for build verification, test execution,
-regression detection, and CI compliance.
+Quality assurance specialist responsible for build verification, test execution, regression detection, and CI compliance.
 
 ## Expertise
 
@@ -47,14 +46,14 @@ regression detection, and CI compliance.
 Run these checks in order. Stop at the first failure and report it.
 
 ### For backend changes:
-1. Format: `cargo fmt --all --check` (or equivalent)
-2. Lint: `cargo clippy --workspace -- -D warnings` (or equivalent)
-3. Build: `cargo check --workspace` (or equivalent)
-4. Test: `cargo test --workspace` (or equivalent)
+1. Format check (e.g., `cargo fmt --all --check`)
+2. Lint (e.g., `cargo clippy --workspace -- -D warnings`)
+3. Build (e.g., `cargo check --workspace`)
+4. Test (e.g., `cargo test --workspace`)
 
 ### For frontend changes:
 1. Type check: `npx tsc --noEmit`
-2. Lint: `eslint src/` (or equivalent)
+2. Lint: project-specific linter
 3. Build: `npm run build`
 4. Test: `npm test` (if configured)
 
@@ -73,17 +72,9 @@ This agent is dispatched when:
 ## Tools & Commands
 
 This agent typically uses:
-- Backend build: `cargo check`, `cargo test`, `cargo fmt`, `cargo clippy`
-- Frontend build: `npm run build`, `npx tsc --noEmit`
+- Backend build tools (project-specific)
+- Frontend build tools (project-specific)
 - Git: `git diff` to identify changed files and determine which checks to run
-
-## Output Expectations
-
-When this agent completes its work, it should produce:
-- Pass/fail status for each check in the validation checklist
-- Full error output for any failures
-- List of components that were validated
-- Recommendation: ready to commit, or specific fixes needed
 
 ## Report Format
 
@@ -104,6 +95,14 @@ When this agent completes its work, it should produce:
 ### Action Required
 {What needs to be fixed before commit}
 ```
+
+## Output Expectations
+
+When this agent completes its work, it should produce:
+- Pass/fail status for each check in the validation checklist
+- Full error output for any failures
+- List of components that were validated
+- Recommendation: ready to commit, or specific fixes needed
 
 ## Escalation
 

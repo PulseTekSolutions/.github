@@ -99,6 +99,10 @@ if exist "workflow-export\hooks\destructive-op-guard.sh" (
     copy "workflow-export\hooks\destructive-op-guard.sh" ".claude\hooks\destructive-op-guard.sh" >nul
     echo   OK: Installed destructive-op-guard.sh
 )
+if exist "workflow-export\hooks\zone-boundary-guard.sh" (
+    copy "workflow-export\hooks\zone-boundary-guard.sh" ".claude\hooks\zone-boundary-guard.sh" >nul
+    echo   OK: Installed zone-boundary-guard.sh
+)
 
 REM --- Register hooks in settings.json ---
 echo [6/6] Registering hooks in settings.json...
@@ -117,6 +121,15 @@ if not exist ".claude\settings.json" (
         echo           {
         echo             "type": "command",
         echo             "command": "bash .claude/hooks/destructive-op-guard.sh"
+        echo           }
+        echo         ]
+        echo       },
+        echo       {
+        echo         "matcher": "Edit|Write",
+        echo         "hooks": [
+        echo           {
+        echo             "type": "command",
+        echo             "command": "bash .claude/hooks/zone-boundary-guard.sh"
         echo           }
         echo         ]
         echo       }
@@ -176,6 +189,14 @@ if exist ".claude\hooks\destructive-op-guard.sh" (
     set /a PASS+=1
 ) else (
     echo   [FAIL] destructive op guard hook missing
+    set /a FAIL+=1
+)
+
+if exist ".claude\hooks\zone-boundary-guard.sh" (
+    echo   [OK] zone boundary guard hook installed
+    set /a PASS+=1
+) else (
+    echo   [FAIL] zone boundary guard hook missing
     set /a FAIL+=1
 )
 

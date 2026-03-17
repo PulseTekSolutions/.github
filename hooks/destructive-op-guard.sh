@@ -2,6 +2,8 @@
 # Destructive Operation Guard — PreToolUse hook for Bash tool
 # Hard-blocks dangerous git operations, force pushes, and destructive rm commands.
 # These are always blocked regardless of workflow context.
+#
+# Generic version — adapted from PTS-PIPELINE for use in any project.
 
 set -euo pipefail
 
@@ -32,6 +34,7 @@ fi
 
 # --- Check 2: git push --force (to any branch) ---
 if echo "$COMMAND" | grep -qP "git\s+push\s+.*(-f|--force(?!-with-lease))" 2>/dev/null; then
+  # Extra severity for main/develop
   if echo "$COMMAND" | grep -qP "(main|master|develop)" 2>/dev/null; then
     echo "BLOCK: Force push to main/develop is extremely dangerous and can destroy shared history." >&2
     exit 2
@@ -50,20 +53,23 @@ fi
 # --- Check 4: git checkout . / git restore . (discard all changes) ---
 if echo "$COMMAND" | grep -qP "git\s+checkout\s+\.\s*$" 2>/dev/null; then
   echo "BLOCK: 'git checkout .' discards all unstaged changes in the working directory." >&2
+  echo "Use 'git stash' to save changes, or checkout specific files instead." >&2
   exit 2
 fi
 
 if echo "$COMMAND" | grep -qP "git\s+restore\s+\.\s*$" 2>/dev/null; then
   echo "BLOCK: 'git restore .' discards all unstaged changes in the working directory." >&2
+  echo "Use 'git stash' to save changes, or restore specific files instead." >&2
   exit 2
 fi
 
-# --- Check 5: rm -rf on project root or common source directories ---
+# --- Check 5: rm -rf on critical project directories ---
 if echo "$COMMAND" | grep -qP "rm\s+(-rf|-fr|--recursive\s+--force)\s+" 2>/dev/null; then
-  PROTECTED_DIRS="src/ lib/ app/ docs/ .github/ .claude/ infrastructure/"
+  PROTECTED_DIRS="src/ lib/ app/ backend/ frontend/ shared/ docs/ .claude/ .github/"
   for dir in $PROTECTED_DIRS; do
     if echo "$COMMAND" | grep -q "$dir" 2>/dev/null; then
       echo "BLOCK: 'rm -rf' on protected directory '${dir}' would destroy project files." >&2
+      echo "Delete specific files instead, or confirm with the operator first." >&2
       exit 2
     fi
   done
@@ -71,7 +77,7 @@ fi
 
 # --- Check 6: git branch -D on protected branches ---
 if echo "$COMMAND" | grep -qP "git\s+branch\s+-D\s+(main|master|develop)" 2>/dev/null; then
-  echo "BLOCK: Cannot force-delete protected branch." >&2
+  echo "BLOCK: Cannot force-delete protected branch. This would lose branch tracking." >&2
   exit 2
 fi
 

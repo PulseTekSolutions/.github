@@ -128,6 +128,15 @@ if [ ! -f ".claude/settings.json" ]; then
             "command": "bash .claude/hooks/destructive-op-guard.sh"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/zone-boundary-guard.sh"
+          }
+        ]
       }
     ]
   }
@@ -164,6 +173,7 @@ check ".claude/commands" ".claude/commands symlink exists"
 check "PTS-PIPELINE/transit" "transit/ directory exists"
 check ".claude/hooks/hallucination-guard.sh" "hallucination guard hook installed"
 check ".claude/hooks/destructive-op-guard.sh" "destructive op guard hook installed"
+check ".claude/hooks/zone-boundary-guard.sh" "zone boundary guard hook installed"
 check ".claude/settings.json" "settings.json exists"
 
 echo ""
