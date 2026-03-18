@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # PTS-PIPELINE Setup — Linux / macOS
 # Creates symlinks from .claude/ to PTS-PIPELINE/
-# Installs safety hooks
 # Idempotent: safe to run multiple times
 #
 # Run from repository root:
@@ -42,7 +41,7 @@ fi
 mkdir -p .claude
 
 # --- Symlink: .claude/agents -> PTS-PIPELINE/Corporate/Employees ---
-echo -e "${YELLOW}[1/6] Setting up agents symlink...${NC}"
+echo -e "${YELLOW}[1/4] Setting up agents symlink...${NC}"
 if [ -L ".claude/agents" ]; then
     rm ".claude/agents"
     echo "  Removed existing symlink"
@@ -57,7 +56,7 @@ if [ ! -e ".claude/agents" ]; then
 fi
 
 # --- Symlink: .claude/commands -> PTS-PIPELINE/AI-TOOLS/claude/commands ---
-echo -e "${YELLOW}[2/6] Setting up commands symlink...${NC}"
+echo -e "${YELLOW}[2/4] Setting up commands symlink...${NC}"
 if [ -L ".claude/commands" ]; then
     rm ".claude/commands"
     echo "  Removed existing symlink"
@@ -72,7 +71,7 @@ if [ ! -e ".claude/commands" ]; then
 fi
 
 # --- Symlink: CLAUDE.md -> PTS-PIPELINE/AI-TOOLS/claude/CLAUDE.md ---
-echo -e "${YELLOW}[3/6] Setting up CLAUDE.md symlink...${NC}"
+echo -e "${YELLOW}[3/4] Setting up CLAUDE.md symlink...${NC}"
 if [ -L "CLAUDE.md" ]; then
     rm "CLAUDE.md"
     echo "  Removed existing symlink"
@@ -86,67 +85,9 @@ if [ ! -e "CLAUDE.md" ]; then
 fi
 
 # --- Create transit directory ---
-echo -e "${YELLOW}[4/6] Setting up transit directory...${NC}"
+echo -e "${YELLOW}[4/4] Setting up transit directory...${NC}"
 mkdir -p PTS-PIPELINE/transit
 echo -e "  ${GREEN}OK: transit/ directory ready${NC}"
-
-# --- Install safety hooks ---
-echo -e "${YELLOW}[5/6] Installing safety hooks...${NC}"
-mkdir -p .claude/hooks
-HOOKS_SRC=""
-if [ -d "workflow-export/hooks" ]; then
-    HOOKS_SRC="workflow-export/hooks"
-fi
-if [ -n "$HOOKS_SRC" ]; then
-    for hook in "$HOOKS_SRC"/*.sh; do
-        if [ -f "$hook" ]; then
-            cp "$hook" ".claude/hooks/"
-            chmod +x ".claude/hooks/$(basename "$hook")"
-            echo -e "  ${GREEN}OK: Installed $(basename "$hook")${NC}"
-        fi
-    done
-else
-    echo -e "  ${YELLOW}SKIP: No hooks found in workflow-export/hooks/${NC}"
-fi
-
-# --- Register hooks in settings.json ---
-echo -e "${YELLOW}[6/6] Registering hooks in settings.json...${NC}"
-if [ ! -f ".claude/settings.json" ]; then
-    cat > ".claude/settings.json" << 'SETTINGS_EOF'
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/hallucination-guard.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/destructive-op-guard.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/zone-boundary-guard.sh"
-          }
-        ]
-      }
-    ]
-  }
-}
-SETTINGS_EOF
-    echo -e "  ${GREEN}OK: Created .claude/settings.json with hook registrations${NC}"
-else
-    echo -e "  ${YELLOW}SKIP: .claude/settings.json already exists — add hooks manually if needed${NC}"
-    echo "  See workflow-export/README.md for hook registration instructions"
-fi
 
 # --- Verification ---
 echo ""
@@ -171,17 +112,13 @@ check() {
 check ".claude/agents" ".claude/agents symlink exists"
 check ".claude/commands" ".claude/commands symlink exists"
 check "PTS-PIPELINE/transit" "transit/ directory exists"
-check ".claude/hooks/hallucination-guard.sh" "hallucination guard hook installed"
-check ".claude/hooks/destructive-op-guard.sh" "destructive op guard hook installed"
-check ".claude/hooks/zone-boundary-guard.sh" "zone boundary guard hook installed"
-check ".claude/settings.json" "settings.json exists"
 
 echo ""
 echo "  Results: $PASS passed, $FAIL failed"
 echo ""
 
 if [ "$FAIL" -gt 0 ]; then
-    echo -e "  ${YELLOW}Some steps failed. Check permissions and re-run.${NC}"
+    echo -e "  ${YELLOW}Some symlinks failed. Check permissions and re-run.${NC}"
 else
     echo -e "  ${GREEN}Setup complete. Run: claude /brainstorm${NC}"
 fi

@@ -1,8 +1,11 @@
 ---
 name: "{agent-name}"
-description: "{one-line description}"
+department: "{Engineering|Security|Quality|DevOps|Architecture|Documentation}"
 model: "{opus|sonnet|haiku}"
-tools: "{Read, Glob, Grep, Bash | Read, Write, Glob, Grep, Bash | Read, Write, Edit, Glob, Grep, Bash}"
+cost_tier: "{$|$$|$$$}"
+triggers:
+  - "{file pattern or condition that activates this agent}"
+  - "{another trigger}"
 ---
 
 # {Agent Display Name}

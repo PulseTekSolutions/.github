@@ -39,127 +39,133 @@ Shared libraries: `shared/` — {description of shared code}.
 
 ## Troubleshooting Sessions (Auto-Detected)
 
-When a user describes a problem to fix that isn't part of a tracked task, Claude MUST
-automatically invoke `/debug` to start a tracked session. Detection signals:
+When a user describes a problem to fix that isn't part of a GitHub Issue task, Claude MUST automatically invoke `/debug` to start a tracked session. Detection signals:
 - User describes something broken, failing, or erroring
 - User asks to fix, debug, or troubleshoot something
+- Work is NOT part of `/implement` pipeline
 
 ### Troubleshooting Discipline
 
-1. **Read docs before writing code** — check troubleshooting docs, system behavior docs, and CHANGELOGs first
-2. **2-attempt escalation rule** — after 2 failed attempts, STOP and spawn the relevant domain agent(s)
-3. **Verify after every fix** — run build validation to confirm no regressions
-4. **Log everything** — attempts, agent consultations, and verification results
+1. **Read docs before writing code** — check `TROUBLESHOOTING.md`, `SYSTEM_BEHAVIOR.md`, module docs, and CHANGELOGs first. The answer may already exist.
+2. **2-attempt escalation rule** — after 2 failed attempts, STOP and spawn the relevant domain agent(s):
+   - Component A (backend) → `zone-a-consultant` / `backend-developer`
+   - Component B (secondary) → `zone-b-consultant` / `domain-expert`
+   - Component C backend → `zone-c-consultant` / `backend-developer`
+   - Component C frontend → `zone-c-consultant` / `frontend-developer`
+   - Security → `security-engineer` / `crypto-auditor` | Infra/CI → `infra-ops` / `fix-build`
+   - Cross-component → spawn multiple in parallel
+3. **Verify after every fix** — run `/verify-build` or `test-validator` to confirm no regressions
+4. **Log everything** — attempts, agent consultations, and verification results all go in the session log
+
+Claude logs attempts implicitly as it works. Before committing, `/debug --rollup` extracts CHANGELOG and TROUBLESHOOTING entries automatically.
 
 ## Git Workflow
 
-- Main branch: `main` (protected, production releases)
-- Development branch: `develop` (integration, CI runs here)
-- Feature branches: `feat/{component}/{name}`
-- Fix branches: `fix/{component}/{name}`
-- Always create PRs — never push directly to main or develop
+Detect operator at session start: `gh api user --jq '.login'` → owner branch. Branch from owner branch, PR back to it. Never commit directly to `main` or `develop`. Full details in `PTS-PIPELINE/AI-TOOLS/claude/rules/git-workflow.md`.
 
-## Developer Cycle
+Branch names: `feat/<operator>/<component>/<name>`, `fix/<operator>/<component>/<name>`, `chore/docs/<name>`
+
+## Developer Cycle (Batch Mode)
 
 ```
-/brainstorm  -->  /implement  -->  /debug (if needed)
-  (plan)          (build)          (fix)
+/brainstorm → [Human approves plan] → /plan-to-milestone → /implement → [Complete]
 ```
 
-Three slash-command workflows cover the full development lifecycle:
+Three workflows cover the full lifecycle:
 
-1. **`/brainstorm`** — Ideation and planning. Captures an idea, consults domain experts,
-   runs impact analysis, synthesizes a plan, gets external review, and creates a milestone
-   with linked issues. Uses 6 sub-agents (domain-analysis, employee-consult-single/multi/arch,
-   plan-synthesis, gemini-review) plus Codex for impact analysis.
+- **`/brainstorm`** — Ideation: capture idea → employee consultation → Codex impact → Gemini review → human approval → create milestone
+- **`/implement`** — Full pipeline: pick_next (batch) → fetch_next → parallel implementation → merge to owner → rollup PR → CI → auto-merge → Gemini CLI review → close issues → phase check
+- **`/debug`** — Troubleshooting: docs check → Codex isolation → 2-attempt rule → domain escalation → verify → knowledge feedback → Gemini post-mortem
 
-2. **`/implement`** — Full build pipeline. Picks a batch of non-conflicting tasks, creates
-   feature branches, implements in parallel with worktree isolation, verifies builds, creates
-   a rollup PR, runs CI, auto-merges, and invokes external review. Uses 13 sub-agents across
-   ceremony gates, parallel implementation, CI monitoring, and review coordination.
+For **Standard/Architectural** plans, use `/brainstorm` or `/plan-to-milestone` to create a GitHub Milestone with linked Issues. For **Routine** tasks, skip straight to `/implement`.
 
-3. **`/debug`** — Troubleshooting with escalation. Reads docs first, tries Codex isolation,
-   makes 2 fix attempts, then escalates to domain-specific agents if still broken. Feeds
-   lessons back into the knowledge base and runs a post-mortem review. Uses 13 sub-agents
-   across documentation lookup, fix attempts, 7 domain escalation paths, and knowledge feedback.
+**Batch mode**: `/implement` picks multiple non-conflicting tasks, implements them in parallel on separate feature branches, merges all to the owner branch, then creates ONE rollup PR to `develop` where full CI runs. Gemini reviews the batch rollup, not individual task PRs. Claude auto-merges to `develop` after CI passes.
 
-## Agent System
+**Worktree isolation**: All parallel implementation agents MUST use `isolation: "worktree"` when spawned via the Agent tool. This gives each agent its own isolated copy of the repo, preventing branch-switching conflicts when multiple agents work simultaneously. Without this, parallel agents corrupt each other's git state.
 
-The pipeline includes **57 specialized agents** organized into 10 departments:
+## Implementation Gate (MANDATORY — Hard Stop)
 
-| Department | Count | Purpose |
-|------------|-------|---------|
-| Implementation | 5 | Zone-routed code implementation |
-| Security & Compliance | 5 | Audits, crypto, legal, red-team |
-| Infrastructure | 4 | CI/CD, cloud, network, emulator |
-| Research | 1 | Domain-specific calibration |
-| Zone Consultants | 3 | Per-zone architecture expertise |
-| Workflow Operations | 14 | Build, CI, merge, rollup, docs |
-| AI Communication | 7 | External reviewer coordination |
-| Troubleshooting | 6 | Fix attempts, doc lookup, isolation |
-| Escalation | 7 | Domain experts for 2-attempt rule |
-| Planning | 5 | Brainstorm consultation and synthesis |
+**Claude MUST NOT write, edit, or generate implementation code unless ONE of these conditions is true:**
 
-See `PTS-PIPELINE/Corporate/Employees/_ROSTER.md` for the full agent list with model tiers.
+1. An `/implement` pipeline is actively running (Issues exist, branch created by `/fetch-next`)
+2. A `/debug` troubleshooting session is actively running
+3. The operator EXPLICITLY says "skip the workflow", "just implement it", or "raw mode"
+4. The task is prompt/docs-only (`chore/docs/*`) — no application code
 
-### Agent Tool Tiers
+**If the user provides a plan, brainstorm output, or says "implement this":**
+→ Route to `/brainstorm` (or `/plan-to-milestone` if brainstorm is already done)
+→ NEVER start writing code — a plan is an INPUT to the workflow, not a signal to code
 
-Agents are restricted to only the tools they need:
+**Violation of this gate is a critical workflow failure.** It bypasses Gemini review, milestone tracking, issue creation, ceremony assessment, and board updates.
 
-| Category | Tools | Purpose |
-|----------|-------|---------|
-| **Read-only** | Read, Glob, Grep, Bash | Analysts, reviewers, consultants |
-| **Write** | Read, Write, Glob, Grep, Bash | Synthesis, workflow automation |
-| **Edit** | Read, Write, Edit, Glob, Grep, Bash | Implementation, fixes |
+## Skills
 
-Add `tools:` to each agent's YAML frontmatter to enforce restrictions.
+**All skills are automated** via the 3 workflows:
 
-### Agent Cost Tiers
+| Skill | Invoked By | Purpose |
+|-------|-----------|---------|
+| `/pick-next` | implement | Select task batch for operator (smart batching) |
+| `/fetch-next` | implement | Create feature branches for all batch tasks |
+| `/phase-kickoff` | implement | Architectural tier design kickoff |
+| `/update-docs` | implement | Sync CHANGELOG, module docs |
+| `/verify-build` | implement | Full build validation |
+| `/complete-task` | implement | Create PR, merge to owner (batch) or post review (standalone) |
+| `/list-pending` | implement | Check AI communication status |
+| `/process-response` | implement | Read Gemini's batch review, update labels |
+| `/rollup` | implement | Create rollup PR owner → develop, auto-merge after CI |
+| `/phase-complete` | implement | Finalize development phase |
+| `/plan-to-milestone` | brainstorm | Convert plan → GitHub Milestone + Issues |
 
-| Tier | Model Class | Use For |
-|------|------------|---------|
-| **$$$** | opus / large | Architecture decisions, security audits, complex debugging |
-| **$$** | sonnet / medium | Feature implementation, code review, standard development |
-| **$** | haiku / small | Formatting, linting, simple validation, polling |
+**On-demand (not in automated pipeline):**
+- `/debug` — Troubleshooting session tracking + doc rollup (auto-triggered)
 
-## Workflow Permissions (`allowed-tools`)
+## PTS-PIPELINE
 
-Each workflow command specifies which tools it can use:
+All AI workflow infrastructure lives in `PTS-PIPELINE/`:
 
-| Workflow | allowed-tools | Rationale |
-|----------|--------------|-----------|
-| `/brainstorm` | Read, Glob, Grep, Bash, Write, Agent, Skill, WebSearch, WebFetch | No Edit — brainstorm never modifies existing code |
-| `/implement` | Read, Write, Edit, Glob, Grep, Bash, Agent, Skill, WebSearch, WebFetch | Most permissive — writes code, creates PRs |
-| `/debug` | Read, Glob, Grep, Bash, Edit, Write, Agent, Skill | No WebSearch — focused investigation |
+```
+PTS-PIPELINE/
+├── Corporate/Employees/     ← Agent definitions (shared by Claude, Gemini, Codex)
+├── AI-TOOLS/claude/         ← commands, rules, skills, hooks
+├── AI-TOOLS/gemini/         ← Gemini instructions and policies
+├── AI-TOOLS/codex/          ← Codex instructions and config
+└── transit/                 ← Ephemeral context handoff between tools (.gitignored)
+```
 
-## Safety Hooks
+Claude accesses these via directory junctions: `.claude/agents/` → `PTS-PIPELINE/Corporate/Employees/`, etc.
 
-Three PreToolUse hooks guard against common AI mistakes:
+## Rules & Agents
 
-1. **Hallucination Guard** (`hooks/hallucination-guard.sh`)
-   - Blocks Linux-only commands on Windows (systemctl, apt, etc.)
-   - Warns on fabricated crate/package names
-   - Warns on non-existent absolute paths
+- **Rules:** `PTS-PIPELINE/AI-TOOLS/claude/rules/` — scoped rule files (global, per-component, git-workflow, ai-comms, security, documentation, deployment, ci-compliance, etc.)
+- **Agents:** `PTS-PIPELINE/Corporate/Employees/` — specialized agents, ALL automatically invoked by the 3 workflows
+- **Hooks:** Component boundary guard (`PTS-PIPELINE/AI-TOOLS/claude/hooks/`) prevents cross-component contamination on Edit/Write
 
-2. **Destructive Operation Guard** (`hooks/destructive-op-guard.sh`)
-   - Blocks `git reset --hard`, `git push --force`, `git clean -f`
-   - Blocks `rm -rf` on project directories
-   - Blocks force-delete of protected branches
+Agent categories: implementation (zone-routed), security (security-engineer, crypto-auditor), build/CI (fix-build, fix-ci, check-ci, test-validator), troubleshooting (cloud-troubleshooter), workflow (preflight-check, wait-gemini, list-pending, preview-rollup, resolve-conflicts), domain consultants (zone-a-consultant, zone-b-consultant, zone-c-consultant, doc-keeper, infra-ops)
 
-3. **Zone Boundary Guard** (`hooks/zone-boundary-guard.sh`)
-   - Prevents cross-zone code contamination during edits
-   - Enforces that agents only modify files in their assigned zone
+## Documentation Requirements (Mandatory — blocks PR merge)
 
-## Documentation Requirements
+After EVERY implementation task, the `/update-docs` skill MUST run before `/complete-task`. Missing documentation updates will be flagged by Gemini during batch review.
 
-After every implementation task:
-1. Update the relevant CHANGELOG
-2. Update module docs if public APIs changed
-3. Update user-facing docs if behavior changed
+1. Update `docs/{component}/development/CHANGELOG.md` (Keep a Changelog format)
+2. Update module docs when public APIs change
+3. Update `docs/ONBOARDING.md` if project state changes
+
+### Guide Updates
+- New/changed commands or UI pages → update User Guide + API Reference
+- New/changed infrastructure, deployment, or provisioning → update Admin Guide
+- New/changed system behavior or cross-component flows → update System Behavior + Integration Map
+- New error handling or failure modes → update Troubleshooting
+- New doc files created → update Index
+- Guides grow incrementally — fill in the relevant section, don't leave TBD for implemented features
+
+### Agent Reference Protocol
+All agents must consult documentation before implementation and update it after. See `PTS-PIPELINE/AI-TOOLS/claude/rules/documentation.md` for the full protocol.
 
 ## Key References
 
-- `docs/` — Project documentation
-- `PTS-PIPELINE/transit/` — Inter-AI communication
-- `PTS-PIPELINE/Corporate/Employees/` — Agent definitions (57 agents)
-- `PTS-PIPELINE/Corporate/Employees/_ROSTER.md` — Master agent roster
+- **[Project Board]** — Source of truth for tasking
+- `docs/` — Documentation hub (single entry point for all docs)
+- `docs/ONBOARDING.md` — Developer onboarding + current project state
+- `docs/SYSTEM_BEHAVIOR.md` — How things are supposed to work (authoritative)
+- `AI_RULES.md` — Full workflow spec + agent roles
+- `docs/AI_COMMS_PROTOCOL.md` — AI communication protocol

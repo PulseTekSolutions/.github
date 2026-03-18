@@ -64,7 +64,7 @@ Follow the Mermaid flowchart above to execute the workflow. Each node type has s
 ```
 Analyze the structured idea brief:
 1. Use Glob/Grep to find affected source files and modules
-2. Check system behavior docs for how affected features work
+2. Check docs/SYSTEM_BEHAVIOR.md for how affected features work
 3. Classify scope: SINGLE_COMPONENT / MULTI_COMPONENT / ARCHITECTURAL
 4. Identify relevant employee agents for consultation
 5. Report: scope, affected files, recommended employees
@@ -105,10 +105,10 @@ For each component's employees, evaluate:
 1. Technical feasibility within their component
 2. Cross-component integration points (API boundaries, shared libraries, IPC)
 3. Risk of cross-component contamination
-4. Required changes to shared code
+4. Required changes to shared/ libraries
 5. Testing strategy for cross-component interactions
 
-Check integration docs for existing cross-component flows.
+Check docs/architecture/INTEGRATION_MAP.md for existing cross-component flows.
 Synthesize all feedback into a consolidated multi-component feasibility report.
 ```
 
@@ -123,11 +123,11 @@ Synthesize all feedback into a consolidated multi-component feasibility report.
 ```
 Architectural change — full consultation roster.
 Spawn in parallel:
-1. All affected component employees (backend-daemon, mobile/embedded, desktop-gui experts as relevant)
+1. All affected component employees (zone-a-consultant, zone-b-consultant, zone-c-consultant as relevant)
 2. security-engineer — Security implications
-3. security-auditor — If crypto is involved
-4. devops-engineer — CI/CD and deployment implications
-5. legal-reviewer — If forensics/evidence is involved
+3. crypto-auditor — If crypto is involved
+4. infra-ops — CI/CD and deployment implications
+5. legal-counsel — If compliance/evidence is involved
 
 Each employee evaluates from their domain: feasibility, risks, dependencies, recommended constraints.
 Synthesize into a comprehensive architectural assessment.
@@ -153,7 +153,7 @@ Save plan for presentation.
 
 #### gemini_review(Sub-Agent: gemini-review)
 
-**Description**: Invoke external reviewer CLI for PM/architecture assessment
+**Description**: Invoke Gemini CLI for PM/architecture assessment
 
 **Model**: opus
 
@@ -161,15 +161,15 @@ Save plan for presentation.
 
 ```
 Write full plan to PTS-PIPELINE/transit/brainstorm-context.md.
-Invoke external reviewer CLI: <REVIEWER_CLI> -p 'Review this implementation plan for scope, architecture, security, priority, risk. Respond: APPROVE / SUGGEST_CHANGES / REJECT with feedback.'
-Read reviewer's assessment. If unavailable, note PM review pending.
+Invoke Gemini CLI: gemini -p 'Review this implementation plan for scope, architecture, security, priority, risk. Respond: APPROVE / SUGGEST_CHANGES / REJECT with feedback.'
+Read Gemini's assessment. If unavailable, note PM review pending.
 ```
 
 ## Skill Nodes
 
 #### plan_to_milestone(plan-to-milestone)
 
-- **Prompt**: skill "plan-to-milestone" "Convert the approved plan into a GitHub Milestone with linked Issues and post an All-Hands Review request."
+- **Prompt**: skill "plan-to-milestone" "Convert the approved plan into a GitHub Milestone with linked Issues and post an All-Hands Review request for Gemini."
 
 ## Codex Agent Nodes
 
@@ -180,10 +180,10 @@ Execute these nodes using the OpenAI Codex CLI. Use the Bash tool to run the `co
 **Execution Command**:
 
 ```bash
-codex exec -m <CODEX_MODEL> -c 'reasoning_effort="medium"' -s read-only 'Analyze the codebase for the impact of the proposed change. Given the idea brief and affected files list, report: 1) All files that import or depend on affected modules, 2) Test files covering affected code, 3) Test coverage gaps, 4) Potential conflicts with recent changes, 5) Estimated number of files to modify. Output as structured markdown to PTS-PIPELINE/transit/codex-analysis.md.'
+codex exec -m gpt-5.2-codex -c 'reasoning_effort="medium"' -s read-only 'Analyze the codebase for the impact of the proposed change. Given the idea brief and affected files list, report: 1) All files that import or depend on affected modules, 2) Test files covering affected code, 3) Test coverage gaps, 4) Potential conflicts with recent changes, 5) Estimated number of files to modify. Output as structured markdown to PTS-PIPELINE/transit/codex-analysis.md.'
 ```
 
-**Model**: <CODEX_MODEL>
+**Model**: gpt-5.2-codex
 
 **Reasoning Effort**: medium
 
@@ -204,7 +204,7 @@ Parse the human's idea into a structured implementation brief:
 1. Title — one-line summary
 2. Problem Statement — what problem does this solve?
 3. Proposed Solution — what should be built?
-4. Affected Components — Backend Daemon / Mobile/Embedded / Desktop GUI / Shared / Infrastructure
+4. Affected Components — Component A / Component B / Component C / Shared / Infrastructure
 5. Success Criteria — how do we know it's done?
 6. Risk Factors — what could go wrong?
 7. Ceremony Tier — Routine / Standard / Architectural
@@ -215,7 +215,7 @@ Parse the human's idea into a structured implementation brief:
 ```
 Present to the human:
 1. Full implementation plan
-2. Reviewer's assessment and feedback
+2. Gemini's assessment and feedback
 3. Codex impact analysis summary
 4. Employee concerns/risks
 
@@ -231,7 +231,7 @@ Ask: Approve / Request Changes / Reject
 **Branch conditions:**
 - **Single Component**: Changes confined to one component
 - **Multi Component**: Changes span 2+ components
-- **Architectural**: New module, service, API, security model
+- **Architectural**: New library, service, protocol, security model
 - **default**: Unknown scope
 
 **Execution method**: Evaluate the results of the previous processing and automatically select the appropriate branch based on the conditions above.

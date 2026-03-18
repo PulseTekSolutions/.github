@@ -24,46 +24,13 @@ organization:
                           (quality gate loop)
 ```
 
-## What's Included
+### The 3-Workflow Cycle
 
-| Category | Count | Location |
-|----------|-------|----------|
-| Workflow commands | 3 | `PTS-PIPELINE/AI-TOOLS/claude/commands/` |
-| Agent definitions | 57 | `PTS-PIPELINE/Corporate/Employees/` |
-| Safety hooks | 3 | `hooks/` |
-| Setup scripts | 2 | `scripts/` |
-| Project instructions | 1 | `PTS-PIPELINE/AI-TOOLS/claude/CLAUDE.md` |
-
-### The 3 Workflow Commands
-
-| Workflow | File | Purpose |
-|----------|------|---------|
-| **`/brainstorm`** | `brainstorm.md` | Ideation: idea capture, domain consultation, impact analysis, plan synthesis, external review, milestone creation |
-| **`/implement`** | `implement.md` | Full build pipeline: batch task selection, parallel implementation in worktrees, CI monitoring, rollup PRs, auto-merge, external review |
-| **`/debug`** | `debug.md` | Troubleshooting: doc lookup, Codex isolation, 2-attempt fix rule, domain agent escalation, knowledge feedback, post-mortem |
-
-### The 57 Agents (10 Departments)
-
-| Department | Count | Key Agents |
-|------------|-------|------------|
-| Implementation | 5 | backend-developer, frontend-developer, mobile-expert, parallel-impl |
-| Security & Compliance | 5 | security-engineer, crypto-auditor, firewall-engineer, legal-counsel, red-team-operator |
-| Infrastructure | 4 | infra-ops, cloud-troubleshooter, network-engineer, emulator-expert |
-| Research | 1 | domain-researcher |
-| Zone Consultants | 3 | zone-a-consultant, zone-b-consultant, zone-c-consultant |
-| Workflow Operations | 14 | fix-build-1, fix-ci, check-ci-1, create-rollup-pr, auto-merge, test-validator, doc-keeper |
-| AI Communication | 7 | invoke-gemini, gemini-review, gemini-postmortem, wait-gemini, list-pending-1 |
-| Troubleshooting | 6 | attempt-1, attempt-2, apply-known-fix, read-docs, codex-isolation, knowledge-feedback |
-| Escalation | 7 | agent-zone-a, agent-zone-b, agent-zone-c-be, agent-zone-c-fe, agent-cross-zone, agent-crypto, agent-infra |
-| Planning | 5 | domain-analysis, plan-synthesis, employee-consult-single/multi/arch |
-
-### The 3 Safety Hooks
-
-| Hook | Purpose |
-|------|---------|
-| **hallucination-guard.sh** | Blocks fabricated commands, packages, and paths |
-| **destructive-op-guard.sh** | Blocks force-push, hard-reset, and destructive file operations |
-| **zone-boundary-guard.sh** | Prevents cross-zone code contamination during edits |
+| Workflow | Tool | Role | Trigger |
+|----------|------|------|---------|
+| **Brainstorm** | Gemini | Architect & Planner | New feature, milestone planning |
+| **Implement** | Claude | Engineer & Builder | Approved plan ready for coding |
+| **Debug** | Claude + Codex | Fixer & Validator | Build failure, bug report, test failure |
 
 ### The 3 AI Tools
 
@@ -76,76 +43,70 @@ organization:
 ## Directory Structure
 
 ```
-workflow-export/
-  README.md               # This file
-  QUICKSTART.md           # 5-minute setup guide
-  INSTALL.md              # Full workstation setup
-  hooks/                  # Safety hook scripts (3)
-    hallucination-guard.sh
-    destructive-op-guard.sh
-    zone-boundary-guard.sh
-  scripts/                # Setup automation
-    setup-pipeline.cmd    # Windows setup (creates directory junctions)
-    setup-pipeline.sh     # Unix setup (creates symlinks)
-  PTS-PIPELINE/
-    Corporate/            # Virtual org chart
-      README.md           # Org structure and dispatch rules
-      Employees/          # Agent definitions (57 + roster + template)
-        _ROSTER.md        # Master list of all agents
-        _TEMPLATE.md      # Template for new agents
-        backend-developer.md
-        ...
-    AI-TOOLS/
-      README.md           # How the 3 tools collaborate
-      claude/
-        CLAUDE.md         # Project instructions template
-        commands/         # Slash commands (3 workflows)
-          brainstorm.md
-          implement.md
-          debug.md
-      gemini/
-        GEMINI.md         # Gemini instructions
-      codex/
-        AGENTS.md         # Codex agent definitions
-    transit/              # Inter-AI communication directory
-      .gitignore
-      .gitkeep
+PTS-PIPELINE/
+  Corporate/              # Virtual org chart — agent definitions
+    README.md             # Org structure and dispatch rules
+    Employees/            # Individual agent files
+      _ROSTER.md          # Master list of all agents
+      _TEMPLATE.md        # Template for new agents
+      backend-developer.md
+      frontend-developer.md
+      security-engineer.md
+      test-validator.md
+      ...
+  AI-TOOLS/               # Tool-specific configuration
+    README.md             # How the 3 tools collaborate
+    claude/               # Claude CLI config
+      CLAUDE.md           # Project instructions
+      commands/           # Slash commands (workflows)
+        brainstorm.md
+        implement.md
+        debug.md
+    gemini/               # Gemini CLI config
+      GEMINI.md           # Gemini instructions
+    codex/                # Codex CLI config
+      AGENTS.md           # Codex agent definitions
+  transit/                # Inter-AI communication directory
+    .gitignore
+    .gitkeep
 ```
 
 ## How It Works
 
 ### 1. Brainstorm Phase (Gemini)
 
-You describe what you want to build. The pipeline captures the idea, consults domain
-experts (1-5 agents depending on scope), runs Codex impact analysis, synthesizes an
-implementation plan, gets external review, and creates a GitHub Milestone with linked Issues.
+You describe what you want to build. Gemini creates a structured plan with milestones,
+tasks, acceptance criteria, and architectural decisions. The plan is written to a
+transit file that Claude can pick up.
 
 ```
 You: "I need a user authentication system with OAuth2"
-Pipeline -> domain-analysis -> employee-consult -> codex-impact -> plan-synthesis
-         -> gemini-review -> human approval -> GitHub Milestone with Issues
+Gemini -> transit/plan-auth-system.md (structured plan with tasks)
 ```
 
 ### 2. Implement Phase (Claude)
 
-Claude picks a batch of non-conflicting tasks, creates feature branches, implements
-them in parallel using isolated worktrees, verifies builds, creates a rollup PR,
-monitors CI, auto-merges after CI passes, and invokes external review.
+Claude reads the plan, picks tasks in priority order, creates feature branches,
+writes code, runs builds, and creates pull requests. Claude can dispatch specialized
+agents (backend, frontend, security) for domain-specific work.
 
 ```
-/implement -> pick-next (batch) -> fetch-next (branches) -> parallel-impl (worktrees)
-           -> verify-build -> create-rollup-pr -> check-ci -> auto-merge -> invoke-gemini
+Claude reads transit/plan-auth-system.md
+Claude -> feat/auth/oauth2-provider (branch with implementation)
+Claude -> PR #42 (ready for review)
 ```
 
 ### 3. Debug Phase (Claude + Codex)
 
-When builds fail or bugs surface, the pipeline reads docs first, uses Codex to isolate
-the bug, makes 2 fix attempts, then escalates to domain-specific agents. After the fix,
-it feeds lessons back into the knowledge base and runs a post-mortem.
+When builds fail or bugs surface, Claude diagnoses the issue. For parallel validation
+or sandboxed testing, Codex agents run isolated checks. The fix cycle continues until
+CI passes.
 
 ```
-/debug -> read-docs -> codex-isolation -> attempt-1 -> attempt-2
-       -> domain-agent escalation -> verify-fix -> knowledge-feedback -> post-mortem
+CI fails on PR #42
+Claude -> diagnoses type error in auth middleware
+Claude -> fix commit, CI re-runs
+Codex -> validates fix in sandbox (parallel)
 ```
 
 ## Quick Start
